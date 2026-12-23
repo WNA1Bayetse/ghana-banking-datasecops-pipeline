@@ -15,18 +15,54 @@ Everything runs **100% locally with synthetic data** (zero real PII, zero cloud 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    P["mock_ghipss_producer.py<br/>GIP · MTN MoMo · Telecel · ATMoney"] -->|HMAC-Signed JSONL| B["Bronze Layer<br/>(data/bronze/)"]
-    B --> G{"Signature, Schema &<br/>Idempotency Gate"}
-    G -->|Invalid / Tampered / Replay| Q["Quarantine DLQ<br/>(quarantine_events)"]
-    G -->|Valid| T["tokenizer.py<br/>HMAC · FPT · AES-256-GCM + AAD"]
-    T -->|Encrypted Reversible PII| V["Isolated PII Vault<br/>(data/vault/ · DPO + MFA Only)"]
-    T -->|Raw PII Dropped · Tokens Only| S["Silver Layer<br/>(Parquet + DuckDB)"]
-    S --> M1["gold_fraud_alerts<br/>Velocity · Structuring · High-Value"]
-    S --> M2["gold_bog_liquidity_report<br/>Daily BoG Settlement Exposure"]
-    S --> M3["gold_momo_reconciliation<br/>Core vs Switch Variance"]
-    SW["Switch Settlement Extract"] --> M3
-    M1 & M2 & M3 --> R["RBAC & Dynamic Masking<br/>(rbac_masking.sql + iam_zero_trust.tf)"]
+flowchart TD
+    %% Styling
+    classDef source fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc
+    classDef gate fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#fef3c7
+    classDef quarantine fill:#450a0a,stroke:#ef4444,stroke-width:2px,color:#fee2e2
+    classDef vault fill:#3b0764,stroke:#c084fc,stroke-width:2px,color:#f3e8ff
+    classDef silver fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#ecfdf5
+    classDef gold fill:#1e3a8a,stroke:#60a5fa,stroke-width:2px,color:#eff6ff
+    classDef gov fill:#18181b,stroke:#a1a1aa,stroke-width:2px,color:#f4f4f5
+
+    subgraph INGEST["1. Ingestion & Validation Boundary"]
+        P["<b>Synthetic Banking & MoMo Producer</b><br/>GhIPSS GIP · MTN MoMo · Telecel Cash · ATMoney"]:::source
+        B["<b>Bronze Raw Landing</b><br/>HMAC-Signed JSONL Events"]:::source
+        G{"<b>Zero-Trust Ingestion Gate</b><br/>HMAC Signature · Timestamp Skew · Idempotency"}:::gate
+        Q["<b>Quarantine DLQ</b><br/>Replays · Tampered Payloads · Schema Errors"]:::quarantine
+
+        P -->|Signed Stream| B
+        B --> G
+        G -->|Invalid / Replay| Q
+    end
+
+    subgraph CRYPTO["2. Privacy & Cryptographic Isolation"]
+        T["<b>PII Tokenizer & Encryptor</b><br/>HMAC-SHA256 · FPT · AES-256-GCM + AAD"]:::gate
+        V["<b>Isolated PII Vault</b><br/>AES-256-GCM Encrypted · DPO + MFA Only"]:::vault
+        S["<b>Silver Tokenized Layer (Parquet + DuckDB)</b><br/>Raw Ghana Card & +233 MSISDN Dropped"]:::silver
+
+        G -->|Valid Events| T
+        T -->|Reversible PII| V
+        T -->|Tokens Only| S
+    end
+
+    subgraph ANALYTICS["3. Gold Analytical & Regulatory Marts"]
+        SW["<b>Switch Settlement Extract</b><br/>GhIPSS / Telco Clearing File"]:::source
+        M1["<b>gold_fraud_alerts</b><br/>5-Min Velocity · AML Structuring"]:::gold
+        M2["<b>gold_bog_liquidity_report</b><br/>Daily BoG Settlement Exposure"]:::gold
+        M3["<b>gold_momo_reconciliation</b><br/>Core vs Switch Variance"]:::gold
+
+        S --> M1
+        S --> M2
+        S --> M3
+        SW --> M3
+    end
+
+    subgraph GOV["4. Zero-Trust Governance & Compliance"]
+        R["<b>PostgreSQL RBAC + Dynamic Masking + RLS</b><br/><b>Terraform IAM/KMS Least Privilege</b><br/>Aligned: BoG Cyber Directive · Act 843 · PCI-DSS"]:::gov
+        M1 & M2 & M3 --> R
+    end
+
 ```
 
 ---
