@@ -27,3 +27,9 @@ paths = [
   '''^data/''',
   '''^\.venv/''',
 ]
+
+[[allowlists]]
+description = "Allow explicit CHANGE_ME_LOCAL_ONLY template placeholders in .env.example only"
+condition = "AND"
+paths = ['''^\.env\.example$''']
+regexes = ['''^CHANGE_ME_LOCAL_ONLY$''']
