@@ -1,0 +1,53 @@
+# Secrets & environment variables
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+vault_keys/
+secrets/
+
+# Python virtual environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local data artifacts & encrypted PII vault (NEVER commit synthetic or real PII)
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.feather
+*.jsonl
+*.sqlite
+*.db
+
+# Terraform state & local provider cache
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# IDE / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

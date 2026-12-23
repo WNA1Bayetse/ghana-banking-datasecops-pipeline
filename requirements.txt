@@ -1,0 +1,6 @@
+duckdb>=1.1.0
+pandas>=2.2.0
+pyarrow>=17.0.0
+cryptography>=43.0.0
+pytest>=8.3.0
+bandit>=1.7.10

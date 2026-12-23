@@ -1,0 +1,29 @@
+title = "Ghanaian Banking DataSecOps Secret & PII Leak Rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "ghana-card-raw-pii"
+description = "Detects literal Ghana Card National ID numbers (GHA-XXXXXXXXX-X) in tracked files"
+regex = '''\bGHA-\d{9}-\d\b'''
+tags = ["pii", "ghana-card", "act-843", "bog"]
+
+[[rules]]
+id = "ghana-msisdn-raw-pii"
+description = "Detects literal Ghanaian MSISDN phone numbers (+233XXXXXXXXX) in tracked files"
+regex = '''\+233[235]\d{8}\b'''
+tags = ["pii", "msisdn", "act-843", "bog"]
+
+[[rules]]
+id = "possible-payment-pan"
+description = "Detects potential unmasked 16-digit payment card numbers (PAN)"
+regex = '''\b(?:4\d{3}|5[1-5]\d{2}|6011)[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b'''
+tags = ["pci-dss", "pan"]
+
+[allowlist]
+description = "Exclude generated local artifacts and virtual environments"
+paths = [
+  '''^data/''',
+  '''^\.venv/''',
+]

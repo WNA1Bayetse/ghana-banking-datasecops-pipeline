@@ -1,0 +1,81 @@
+# Local zero-cloud-cost DataSecOps stack for Ghanaian Banking & MoMo pipelines.
+# Usage:
+#   cp .env.example .env   # then set local passwords/keys
+#   docker compose up -d
+#
+# Note: The core Python ETL runs standalone with DuckDB + local Parquet even without Docker.
+# PostgreSQL automatically loads security/policies/rbac_masking.sql to demonstrate RBAC,
+# vault isolation, RLS, and dynamic data masking views.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ghana-banking-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ghana_banking}
+      POSTGRES_USER: ${POSTGRES_USER:-datasecops_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./security/policies/rbac_masking.sql:/docker-entrypoint-initdb.d/01_rbac_masking.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-datasecops_admin} -d ${POSTGRES_DB:-ghana_banking}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+
+  minio:
+    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    container_name: ghana-banking-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-10-08T09-37-26Z
+    container_name: ghana-banking-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" &&
+        mc mb --ignore-existing local/bronze-raw &&
+        mc mb --ignore-existing local/quarantine-dlq &&
+        mc mb --ignore-existing local/pii-vault-encrypted &&
+        mc mb --ignore-existing local/silver-tokenized &&
+        mc mb --ignore-existing local/gold-analytics &&
+        mc anonymous set none local/bronze-raw &&
+        mc anonymous set none local/quarantine-dlq &&
+        mc anonymous set none local/pii-vault-encrypted &&
+        mc anonymous set none local/silver-tokenized &&
+        mc anonymous set none local/gold-analytics &&
+        echo 'Medallion buckets initialized with private access.'
+      "
+    restart: "no"
+
+volumes:
+  pg_data:
+  minio_data:
